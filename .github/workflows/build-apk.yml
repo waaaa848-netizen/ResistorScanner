@@ -2,7 +2,11 @@ name: Build APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -17,7 +21,16 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ResistorScanner.apk
       - uses: actions/upload-artifact@v4
         with:
           name: ResistorScanner-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ResistorScanner.apk
+      - name: Publish to Releases (direct download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Resistor Scanner (latest build)
+          body: Tap ResistorScanner.apk below to download and install on your Android phone.
+          files: ResistorScanner.apk
+          make_latest: true
