@@ -105,17 +105,17 @@ button:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
 {
 /* ================= colour code ================= */
 const C=[
- {n:'Black', hex:'#1b1b1b',d:0,m:1,  tc:250,p:[[38,36,36],[58,54,54],[28,28,30]]},
- {n:'Brown', hex:'#7a4a24',d:1,m:10, t:1,tc:100,p:[[105,62,42],[125,78,52],[88,55,42],[140,85,55],[72,46,34]]},
- {n:'Red',   hex:'#d02a22',d:2,m:100,t:2,tc:50,p:[[185,45,42],[160,38,42],[205,62,52],[170,50,60],[118,24,46]]},
- {n:'Orange',hex:'#f07a12',d:3,m:1e3,t:.05,tc:15,p:[[228,112,42],[238,135,55],[215,95,40]]},
+ {n:'Black', hex:'#1b1b1b',d:0,m:1,  tc:250,p:[[38,36,36],[58,54,54],[28,28,30],[8,22,40],[19,13,6],[14,14,18]]},
+ {n:'Brown', hex:'#7a4a24',d:1,m:10, t:1,tc:100,p:[[105,62,42],[125,78,52],[88,55,42],[140,85,55],[72,46,34],[46,35,40],[40,18,12],[58,32,26]]},
+ {n:'Red',   hex:'#d02a22',d:2,m:100,t:2,tc:50,p:[[185,45,42],[160,38,42],[170,50,60],[118,24,46],[96,35,47],[122,18,20],[140,28,32]]},
+ {n:'Orange',hex:'#f07a12',d:3,m:1e3,t:.05,tc:15,p:[[228,112,42],[238,135,55],[215,95,40],[200,85,30],[185,75,25]]},
  {n:'Yellow',hex:'#f2cc1d',d:4,m:1e4,t:.02,tc:25,p:[[228,200,60],[238,218,95],[215,185,45],[200,172,45],[185,158,38]]},
  {n:'Green', hex:'#249a4c',d:5,m:1e5,t:.5,tc:20,p:[[50,140,80],[40,112,70],[70,160,95]]},
  {n:'Blue',  hex:'#2457d6',d:6,m:1e6,t:.25,tc:10,p:[[50,90,180],[62,112,200],[45,70,150]]},
  {n:'Violet',hex:'#8240a8',d:7,m:1e7,t:.1,tc:5,p:[[118,68,150],[140,90,172],[100,60,130]]},
  {n:'Grey',  hex:'#8a8a8a',d:8,m:1e8,t:.05,tc:1,p:[[125,125,125],[148,148,150],[105,105,108]]},
  {n:'White', hex:'#f4f4f4',d:9,m:1e9,p:[[236,236,234],[220,220,216]]},
- {n:'Gold',  hex:'#c9a14a',m:.1,t:5,p:[[185,150,80],[168,134,74],[202,170,102],[150,120,70],[175,145,95]]},
+ {n:'Gold',  hex:'#c9a14a',m:.1,t:5,p:[[185,150,80],[168,134,74],[202,170,102],[150,120,70],[175,145,95],[168,147,100]]},
  {n:'Silver',hex:'#c0c3c8',m:.01,t:10,p:[[178,178,182],[198,198,202],[160,162,168]]}];
 const GOLD=10,SILVER=11,BROWN=1;
 const RN={d:'digit',m:'multiplier',t:'tolerance',tc:'temp. coefficient'};
@@ -174,19 +174,22 @@ function processFrame(px,W,H){
  if(bgMean>95&&Math.min(...bg)>60){const s=Math.min(2.4,Math.max(.8,222/bgMean));gain=bg.map(v=>bgMean/v*s);wb=true}
  const L=new Float32Array(N*3);
  for(let i=0;i<N;i++){const p=i*4,l=lab(px[p]*gain[0],px[p+1]*gain[1],px[p+2]*gain[2]);L[i*3]=l[0];L[i*3+1]=l[1];L[i*3+2]=l[2]}
- const bgs=[];let worst=0;
+ const bgs=[],nzs=[];let worst=0;
  for(const s of segs){const bl=lab(s.rgb[0]*gain[0],s.rgb[1]*gain[1],s.rgb[2]*gain[2]),nz=[];for(let y=s.y0;y<s.y0+bw;y+=2)for(let x=0;x<W;x+=4){const i=(y*W+x)*3;nz.push(dE([L[i],L[i+1],L[i+2]],bl))}
-  const n=med(nz);if(n<14)bgs.push(bl);worst=Math.max(worst,n)}
+  const n=med(nz);if(n<14){bgs.push(bl);worst=Math.max(worst,0)+0;nzs.push(n)}}
  if(!bgs.length)return{err:'busy'};
- const noise=Math.min(worst,14),fgT=Math.max(13,noise*3.2);
+ const noise=Math.min(...nzs),fgT=Math.max(12,Math.min(22,noise*3.2));
  // 3. foreground mask & column thickness
  const fg=new Uint8Array(N),th=new Int16Array(W),top=new Int16Array(W).fill(-1),bot=new Int16Array(W).fill(-1);
- for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,j=i*3;if(bgs.every(B=>dE([L[j],L[j+1],L[j+2]],B)>fgT)){fg[i]=1;th[x]++;if(top[x]<0)top[x]=y;bot[x]=y}}
+ const cB=bgs.map(B=>Math.hypot(B[1],B[2]));
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,j=i*3,l=[L[j],L[j+1],L[j+2]],cl=Math.hypot(l[1],l[2]);
+  // a shadow is the background, only darker, with about the same colour: not part of the resistor
+  if(bgs.every((B,k)=>{if(dE(l,B)<=fgT)return false;const dl=B[0]-l[0];return!(dl>0&&dl<38&&Math.hypot(l[1]-B[1],l[2]-B[2])<9&&cl<cB[k]+8)})){fg[i]=1;th[x]++;if(top[x]<0)top[x]=y;bot[x]=y}}
  const nzT=[...th].filter(v=>v>0).sort((a,b)=>a-b);if(nzT.length<W*.15)return{err:'none'};
  const maxT=nzT[Math.floor(nzT.length*.9)];if(maxT<H*.12)return{err:'far'};if(maxT>H*.86)return{err:'close'};
  // 4. body = longest run of thick columns (thin leads are excluded)
  const GAP=Math.round(W*.07);let best=null;for(let x=0;x<W;x++){if(th[x]>=maxT*.6){let s=x,e=x,gap=0;while(x+1<W&&(th[x+1]>=maxT*.6||gap<GAP)){x++;if(th[x]>=maxT*.6){e=x;gap=0}else gap++}if(!best||e-s>best.e-best.s)best={s,e};x=e}}
- if(!best||best.e-best.s<W*.22)return{err:'far'};
+ if(!best||best.e-best.s<W*.14)return{err:'far'};
  const x0=best.s,x1=best.e,len=x1-x0+1,edge=x0<=2||x1>=W-3;
  // 5. body axis (handles a tilted resistor)
  let sx=0,sy=0,sxx=0,sxy=0,n=0;const hs=[];for(let x=x0;x<=x1;x++){if(top[x]<0||th[x]<maxT*.6)continue;const c=(top[x]+bot[x])/2;sx+=x;sy+=c;sxx+=x*x;sxy+=x*c;n++;hs.push(th[x])}
@@ -212,11 +215,13 @@ function processFrame(px,W,H){
  runs=runs.reduce((a,r)=>{const p=a[a.length-1];if(p&&r.s-p.e-1<minL*.7&&dist(P[p.e],P[r.s])<12)p.e=r.e;else a.push({...r});return a},[]);
  runs=runs.filter(r=>r.e-r.s+1>=minL&&r.e-r.s+1<=len*.2);
  runs.forEach(r=>{let s=0;for(let i=r.s;i<=r.e;i++)s+=d[i];r.score=s});
- if(runs.length>6)runs=[...runs].sort((a,b)=>b.score-a.score).slice(0,6).sort((a,b)=>a.s-b.s);
+ if(runs.length>8)runs=[...runs].sort((a,b)=>b.score-a.score).slice(0,8).sort((a,b)=>a.s-b.s);
  if(runs.length<3)return{err:'bands',geo:{x0,x1,sl,ic,h},edge};
  const bands=runs.map(r=>{const idx=[];for(let i=r.s;i<=r.e;i++)idx.push(i);idx.sort((p,q)=>d[q]-d[p]);const top=idx.slice(0,Math.max(1,Math.ceil(idx.length*.4))),ch=[[],[],[]];
   for(const i of top)for(let k=0;k<3;k++)ch[k].push(prof[i][k]);
-  const l=ch.map(v=>{v.sort((p,q)=>p-q);return v[v.length>>1]});return{l,cost:classCost(l,body,r.e-r.s+1),pos:(r.s+r.e)/2/len}});
+  const l=ch.map(v=>{v.sort((p,q)=>p-q);return v[v.length>>1]});const mt=(a,b)=>{const v=[];for(let x=Math.max(x0,a);x<=Math.min(x1,b);x++)v.push(th[x]);v.sort((p,q)=>p-q);return v.length?v[v.length>>1]:0};
+  const tl=mt(x0+r.s-7,x0+r.s-2),tr=mt(x0+r.e+2,x0+r.e+7),step=Math.abs(tl-tr)/Math.max(1,tl,tr)>.07;
+  return{l,cost:classCost(l,body,r.e-r.s+1),pos:(r.s+r.e)/2/len,w:(r.e-r.s+1)/len,edge:step||(r.s+r.e)/2/len<.16||(r.s+r.e)/2/len>.84}});
  const gaps=[];for(let i=1;i<runs.length;i++)gaps.push((runs[i].s-runs[i-1].e)/len);
  return{k:bands.length,bands,gaps,body,len,geo:{x0,x1,sl,ic,h},edge,sharp:sc?sharp/sc:0,wb};
 }
@@ -235,6 +240,21 @@ function decodeDir(cost,gaps){
    out.push({bands:b,cost:sum+pen,val:e.val});return}
   for(const [v,j] of cand[i]){pick[i]=j;rec(i+1,sum+v)}})(0,0);
  return out;
+}
+// try every way of ignoring up to 2 detected stripes (bulb-edge shadows, lead ends) and keep the most sensible reading
+function decodeAny(cost,pos,info){
+ const k=cost.length,pool=[];
+ for(let mask=0;mask<(1<<k);mask++){const keep=[];for(let i=0;i<k;i++)if(mask&(1<<i))keep.push(i);const drop=k-keep.length;
+  if(keep.length<3||keep.length>6||drop>2)continue;
+  let pen=keep.length===3?9:0,okDrop=true;for(let i=0;i<k;i++)if(!(mask&(1<<i))){if(!(info[i].edge||info[i].w<.03)){okDrop=false;break}pen+=(pos[i]<.08||pos[i]>.92)?Math.min(...cost[i])*.4:Math.min(...cost[i])+3}
+  if(info.beige&&keep.length>=5)pen+=4;
+  if(!okDrop)continue;
+  const cs=keep.map(i=>cost[i]),ps=keep.map(i=>pos[i]),gs=ps.slice(1).map((v,i)=>v-ps[i]);
+  for(const r of decodeDir(cs,gs))pool.push({...r,cost:r.cost+pen,rev:false,keep});
+  for(const r of decodeDir([...cs].reverse(),[...gs].reverse()))pool.push({...r,cost:r.cost+pen,rev:true,keep})}
+ pool.sort((a,b)=>a.cost-b.cost);if(!pool.length)return null;
+ const best=pool[0],alts=[];for(const r of pool){if(r.val!==best.val&&!alts.some(a=>a.val===r.val))alts.push(r);if(alts.length>=2)break}
+ return{best,alts,margin:alts.length?alts[0].cost-best.cost:99};
 }
 function decode(cost,gaps){
  const f=decodeDir(cost,gaps).map(r=>({...r,rev:false})),b=decodeDir([...cost].reverse(),[...gaps].reverse()).map(r=>({...r,rev:true}));
@@ -292,11 +312,13 @@ function fuse(){
  if(fs.length<NEED){return}
  const cost=Array.from({length:k},(_,i)=>C.map((_,j)=>fs.reduce((s,f)=>s+f.bands[i].cost[j],0)/fs.length));
  const labs=Array.from({length:k},(_,i)=>[0,1,2].map(c=>fs.reduce((s,f)=>s+f.bands[i].l[c],0)/fs.length));
- const gaps=Array.from({length:k-1},(_,i)=>fs.reduce((s,f)=>s+f.gaps[i],0)/fs.length);
- const res=decode(cost,gaps);if(!res)return;
+ const pos=Array.from({length:k},(_,i)=>fs.reduce((s,f)=>s+f.bands[i].pos,0)/fs.length);
+ const info=Array.from({length:k},(_,i)=>({w:fs.reduce((s,f)=>s+f.bands[i].w,0)/fs.length,edge:fs.filter(f=>f.bands[i].edge).length>fs.length/2}));
+ const bd=[0,1,2].map(c=>fs.reduce((s,f)=>s+f.body[c],0)/fs.length);info.beige=bd[2]>12&&bd[1]>-6;
+ const res=decodeAny(cost,pos,info);if(!res)return;
  const key=res.best.bands.join(',');
  if(cand&&cand.key===key)candN++;else{cand={key};candN=1}
- cand.res=res;cand.labs=res.best.rev?[...labs].reverse():labs;cand.body=[0,1,2].map(c=>fs.reduce((s,f)=>s+f.body[c],0)/fs.length);
+ const kl=res.best.keep.map(i=>labs[i]);cand.res=res;cand.labs=res.best.rev?kl.reverse():kl;cand.body=[0,1,2].map(c=>fs.reduce((s,f)=>s+f.body[c],0)/fs.length);
  const confident=res.margin>=2.5;
  if((confident&&candN>=3)||candN>=8){if(!locked||locked.key!==key){locked={key,res,labs:cand.labs,sure:confident};if(navigator.vibrate)navigator.vibrate(50)}else{locked.res=res;locked.sure=confident}
   if(!paused){bands=[...res.best.bands];lockedLabs=cand.labs;body=cand.body;}}
@@ -321,8 +343,8 @@ function drawOverlay(){
  c.strokeStyle='rgba(255,255,255,.85)';c.lineWidth=1.5;c.setLineDash([5,4]);
  [-.5,.5].forEach(o=>{c.beginPath();c.moveTo(a[0],a[1]+o*G.h*sy);c.lineTo(b[0],b[1]+o*G.h*sy);c.stroke()});c.setLineDash([]);
  [a,b].forEach(p=>{c.beginPath();c.moveTo(p[0],p[1]-G.h*sy*.6);c.lineTo(p[0],p[1]+G.h*sy*.6);c.stroke()});
- if(!fr.bands)return;const rev=isLock&&locked.res.best.rev,k=fr.bands.length;
- fr.bands.forEach((bd,i)=>{const x=G.x0+bd.pos*(G.x1-G.x0),p=P(x,G.ic+G.sl*x),y=g.by+g.bh+16,idx=rev?k-1-i:i;
+ if(!fr.bands)return;const keep=isLock&&locked.res.best.keep&&Math.max(...locked.res.best.keep)<fr.bands.length?locked.res.best.keep:null,shownB=keep?keep.map(i=>fr.bands[i]):fr.bands,rev=isLock&&locked.res.best.rev,k=shownB.length;
+ shownB.forEach((bd,i)=>{const x=G.x0+bd.pos*(G.x1-G.x0),p=P(x,G.ic+G.sl*x),y=g.by+g.bh+16,idx=rev?k-1-i:i;
   const ci=isLock&&locked.res.best.bands.length===k?locked.res.best.bands[idx]:bd.cost.indexOf(Math.min(...bd.cost));
   c.strokeStyle='rgba(255,255,255,.6)';c.lineWidth=1;c.beginPath();c.moveTo(p[0],p[1]+G.h*sy*.5);c.lineTo(p[0],y-10);c.stroke();
   c.fillStyle=C[ci].hex;c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(p[0],y,10,0,7);c.fill();c.stroke();
